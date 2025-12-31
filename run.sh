@@ -193,8 +193,13 @@ do_status() {
         echo "Server is running (PID: $(cat "$PID_FILE"))"
         echo "Logs: $LOG_FILE"
         echo ""
-        # Show first INFO line (startup parameters)
-        grep -m1 "INFO.*startup:" "$LOG_FILE" 2>/dev/null || echo "(no startup info found)"
+        # Show most recent INFO line (startup parameters)
+        startup_line=$(grep "INFO.*startup:" "$LOG_FILE" 2>/dev/null | tail -n 1)
+        if [ -n "$startup_line" ]; then
+            echo "$startup_line"
+        else
+            echo "(no startup info found)"
+        fi
     else
         echo "Server is not running"
         rm -f "$PID_FILE" 2>/dev/null || true

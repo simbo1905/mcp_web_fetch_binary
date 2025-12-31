@@ -96,17 +96,25 @@ The server enforces filesystem sandboxing:
 
 ## Building
 
+### macOS/Linux
 Build a standalone binary with PyInstaller:
 
 ```bash
 ./pack.sh
 ```
 
-This creates `dist/web-fetch-binary-mcp`.
+### Windows (PowerShell)
+```powershell
+.\pack.ps1
+```
 
-## Running with run.sh
+This creates `dist/web-fetch-binary-mcp` (or `.exe` on Windows).
 
-The `run.sh` script provides process management for the packed binary:
+## Running with Wrapper Scripts
+
+The `run.sh` (macOS/Linux) and `run.ps1` (Windows) scripts provide process management for the packed binary.
+
+### macOS/Linux
 
 ```bash
 # Start server (SSE mode)
@@ -123,6 +131,25 @@ The `run.sh` script provides process management for the packed binary:
 
 # Development mode (uses uv run instead of binary)
 ./run.sh start --allowed-folders ~/Downloads --debug
+```
+
+### Windows (PowerShell)
+
+```powershell
+# Start server (SSE mode)
+.\run.ps1 start -AllowedFolders "$HOME\Downloads"
+
+# Check status
+.\run.ps1 status
+
+# Stop server
+.\run.ps1 stop
+
+# Restart with different settings
+.\run.ps1 restart -AllowedFolders "$HOME\Downloads" -SseHost 0.0.0.0 -SsePort 9000
+
+# Development mode
+.\run.ps1 start -AllowedFolders "$HOME\Downloads" -Debug
 ```
 
 ## Claude Desktop Configuration
