@@ -1,0 +1,200 @@
+# web-fetch-binary-mcp
+
+An MCP server for binary file downloads with filesystem sandboxing, matching Claude's Filesystem connector API.
+
+## Installation
+
+```bash
+uv pip install .
+```
+
+Or for development:
+
+```bash
+uv pip install -e .
+```
+
+## Usage
+
+### stdio transport (default)
+
+```bash
+web-fetch-binary-mcp --allowed-folders "/path/to/dir1,/path/to/dir2"
+```
+
+### SSE transport
+
+```bash
+web-fetch-binary-mcp --allowed-folders "/path/to/dir" --sse
+```
+
+With custom host/port (for VMs, containers, or NAT):
+
+```bash
+web-fetch-binary-mcp --allowed-folders "/path/to/dir" --sse --sse-host 0.0.0.0 --sse-port 9000
+```
+
+## CLI Arguments
+
+| Argument | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `--allowed-folders` | Yes | - | Comma-separated list of directories the server can write to |
+| `--sse` | No | false | Use SSE transport instead of stdio |
+| `--sse-host` | No | 127.0.0.1 | Host to bind SSE server (use 0.0.0.0 for all interfaces) |
+| `--sse-port` | No | 8000 | Port for SSE transport |
+
+## Tools
+
+### `list_allowed_directories`
+
+Returns the list of directories that this server is allowed to access.
+
+**Returns:**
+```json
+{
+  "allowed_directories": ["/abs/path1", "/abs/path2"]
+}
+```
+
+### `web_fetch_binary`
+
+Fetch a binary file from a URL and save it to an allowed directory.
+
+**Parameters:**
+- `url` (string): HTTP/HTTPS URL to fetch
+- `destination` (string): Absolute or relative path where to save the file
+
+**Returns:**
+```json
+{
+  "success": true,
+  "path": "/canonical/absolute/path/to/file",
+  "size_bytes": 12345,
+  "error": null
+}
+```
+
+**Error Response:**
+```json
+{
+  "success": false,
+  "path": "/attempted/path",
+  "size_bytes": 0,
+  "error": "Path outside allowed directories"
+}
+```
+
+## Security
+
+The server enforces filesystem sandboxing:
+
+1. All destination paths are resolved to canonical absolute paths using `realpath`
+2. Paths are validated to be inside one of the allowed directories
+3. Path traversal attempts (e.g., `../`) are detected and rejected
+4. Parent directories are created automatically if needed (within allowed paths)
+5. SSE transport defaults to localhost (127.0.0.1) for security
+
+## Building
+
+Build a standalone binary with PyInstaller:
+
+```bash
+./pack.sh
+```
+
+This creates `dist/web-fetch-binary-mcp`.
+
+## Running with run.sh
+
+The `run.sh` script provides process management for the packed binary:
+
+```bash
+# Start server (SSE mode)
+./run.sh start --allowed-folders ~/Downloads
+
+# Check status
+./run.sh status
+
+# Stop server
+./run.sh stop
+
+# Restart with different settings
+./run.sh restart --allowed-folders ~/Downloads --sse-host 0.0.0.0 --sse-port 9000
+
+# Development mode (uses uv run instead of binary)
+./run.sh start --allowed-folders ~/Downloads --debug
+```
+
+## Claude Desktop Configuration
+
+### stdio transport (packed binary)
+
+```json
+{
+  "mcpServers": {
+    "web-fetch-binary": {
+      "command": "/path/to/web-fetch-binary-mcp/dist/web-fetch-binary-mcp",
+      "args": [
+        "--allowed-folders",
+        "~/Downloads"
+      ]
+    }
+  }
+}
+```
+
+### stdio transport (uv)
+
+```json
+{
+  "mcpServers": {
+    "web-fetch-binary": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/path/to/web-fetch-binary-mcp",
+        "web-fetch-binary-mcp",
+        "--allowed-folders",
+        "~/Downloads"
+      ]
+    }
+  }
+}
+```
+
+### SSE transport
+
+Start the server:
+
+```bash
+./run.sh start --allowed-folders ~/Downloads
+```
+
+Then configure Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "web-fetch-binary": {
+      "url": "http://127.0.0.1:8000/sse"
+    }
+  }
+}
+```
+
+## Claude Code CLI
+
+Add to Claude Code using the CLI:
+
+```bash
+# SSE transport (server must be running)
+claude mcp add --transport sse web-fetch-binary http://127.0.0.1:8000/sse
+
+# stdio transport (packed binary)
+claude mcp add web-fetch-binary -- /path/to/dist/web-fetch-binary-mcp --allowed-folders ~/Downloads
+```
+
+## License
+
+MIT

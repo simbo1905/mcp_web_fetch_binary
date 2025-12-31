@@ -183,6 +183,12 @@ def main():
         help="Use SSE transport instead of stdio"
     )
     parser.add_argument(
+        "--sse-host",
+        type=str,
+        default="127.0.0.1",
+        help="Host for SSE transport (default: 127.0.0.1)"
+    )
+    parser.add_argument(
         "--sse-port",
         type=int,
         default=8000,
@@ -203,8 +209,8 @@ def main():
 
     # Create and run the MCP server
     if args.sse:
-        print(f"SSE transport on http://127.0.0.1:{args.sse_port}", file=sys.stderr)
-        mcp = create_server(host="127.0.0.1", port=args.sse_port)
+        print(f"SSE transport on http://{args.sse_host}:{args.sse_port}", file=sys.stderr)
+        mcp = create_server(host=args.sse_host, port=args.sse_port)
         mcp.run(transport="sse")
     else:
         mcp = create_server()
