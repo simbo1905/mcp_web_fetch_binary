@@ -127,6 +127,27 @@ The `run.sh` script provides process management for the packed binary:
 
 ## Claude Desktop Configuration
 
+### Logging and redirection (stdio)
+
+For stdio transport, stdout is reserved for the MCP protocol. All logs should go to stderr, and redirection is handled by your launcher or wrapper script (Claude Desktop does not perform shell redirection in `command`/`args`). Use a wrapper if you want persistent logs.
+
+Example wrapper (macOS/Linux):
+
+```bash
+#!/bin/sh
+exec /path/to/web-fetch-binary-mcp/dist/web-fetch-binary-mcp "$@" 2>> /path/to/logs/web-fetch-binary-mcp.log
+```
+
+Example wrapper (PowerShell):
+
+```powershell
+@"
+& "C:\path\to\web-fetch-binary-mcp\dist\web-fetch-binary-mcp.exe" @args 2>> "C:\logs\web-fetch-binary-mcp.log"
+"@
+```
+
+For long-running development with SSE, the provided `./run.sh` script already redirects stderr to a log file and manages a PID.
+
 ### stdio transport (packed binary)
 
 ```json

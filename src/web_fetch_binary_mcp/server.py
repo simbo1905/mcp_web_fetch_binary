@@ -1,12 +1,21 @@
 """MCP server for binary file downloads with filesystem sandboxing."""
 
 import argparse
+import logging
 import os
 import sys
 from pathlib import Path
 
 import httpx
 from mcp.server.fastmcp import FastMCP
+
+# Configure logging to stderr
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s',
+    stream=sys.stderr
+)
+logger = logging.getLogger(__name__)
 
 # Global storage for allowed directories
 _allowed_directories: list[str] = []
@@ -22,7 +31,8 @@ def parse_allowed_folders(folders_str: str) -> list[str]:
         canonical = os.path.realpath(path)
 
         if not os.path.isdir(canonical):
-            print(f"Error: '{folder}' is not a valid directory", file=sys.stderr)
+            logger.error("'%s' is not a valid directory", folder)
+            logging.shutdown()
             sys.exit(1)
 
         resolved.append(canonical)
@@ -90,8 +100,11 @@ def create_server(host: str = "127.0.0.1", port: int = 8000) -> FastMCP:
         Returns:
             Dictionary with success status, path, size_bytes, and error if any.
         """
+        logger.debug("Fetch request: %s -> %s", url, destination)
+
         # Validate URL
         if not url.startswith(("http://", "https://")):
+            logger.error("Invalid URL: %s", url)
             return {
                 "success": False,
                 "path": None,
@@ -103,6 +116,7 @@ def create_server(host: str = "127.0.0.1", port: int = 8000) -> FastMCP:
         is_allowed, canonical_path = is_path_allowed(destination, _allowed_directories)
 
         if not is_allowed:
+            logger.error("Path outside allowed directories: %s", canonical_path)
             return {
                 "success": False,
                 "path": canonical_path,
@@ -116,6 +130,7 @@ def create_server(host: str = "127.0.0.1", port: int = 8000) -> FastMCP:
             dest_path.parent.mkdir(parents=True, exist_ok=True)
 
             # Fetch the URL
+            logger.debug("Fetching: %s", url)
             async with httpx.AsyncClient(follow_redirects=True, timeout=60.0) as client:
                 response = await client.get(url)
                 response.raise_for_status()
@@ -125,6 +140,7 @@ def create_server(host: str = "127.0.0.1", port: int = 8000) -> FastMCP:
             dest_path.write_bytes(content)
             size = len(content)
 
+            logger.debug("Saved %d bytes to %s", size, canonical_path)
             return {
                 "success": True,
                 "path": canonical_path,
@@ -133,6 +149,7 @@ def create_server(host: str = "127.0.0.1", port: int = 8000) -> FastMCP:
             }
 
         except httpx.HTTPStatusError as e:
+            logger.error("HTTP error fetching %s: %s %s", url, e.response.status_code, e.response.reason_phrase)
             return {
                 "success": False,
                 "path": canonical_path,
@@ -140,6 +157,7 @@ def create_server(host: str = "127.0.0.1", port: int = 8000) -> FastMCP:
                 "error": f"HTTP error {e.response.status_code}: {e.response.reason_phrase}"
             }
         except httpx.RequestError as e:
+            logger.error("Network error fetching %s: %s", url, e)
             return {
                 "success": False,
                 "path": canonical_path,
@@ -147,6 +165,7 @@ def create_server(host: str = "127.0.0.1", port: int = 8000) -> FastMCP:
                 "error": f"Network error: {str(e)}"
             }
         except PermissionError as e:
+            logger.error("Permission denied writing %s: %s", canonical_path, e)
             return {
                 "success": False,
                 "path": canonical_path,
@@ -154,6 +173,7 @@ def create_server(host: str = "127.0.0.1", port: int = 8000) -> FastMCP:
                 "error": f"Permission denied: {str(e)}"
             }
         except OSError as e:
+            logger.error("File system error writing %s: %s", canonical_path, e)
             return {
                 "success": False,
                 "path": canonical_path,
@@ -201,18 +221,18 @@ def main():
     _allowed_directories = parse_allowed_folders(args.allowed_folders)
 
     if not _allowed_directories:
-        print("Error: No valid allowed folders specified", file=sys.stderr)
+        logger.error("No valid allowed folders specified")
+        logging.shutdown()
         sys.exit(1)
 
-    print(f"Starting web-fetch-binary MCP server", file=sys.stderr)
-    print(f"Allowed directories: {_allowed_directories}", file=sys.stderr)
-
-    # Create and run the MCP server
+    # Log startup parameters as first INFO line
     if args.sse:
-        print(f"SSE transport on http://{args.sse_host}:{args.sse_port}", file=sys.stderr)
+        logger.info("startup: transport=sse host=%s port=%d allowed_directories=%s",
+                    args.sse_host, args.sse_port, _allowed_directories)
         mcp = create_server(host=args.sse_host, port=args.sse_port)
         mcp.run(transport="sse")
     else:
+        logger.info("startup: transport=stdio allowed_directories=%s", _allowed_directories)
         mcp = create_server()
         mcp.run()
 

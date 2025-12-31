@@ -5,13 +5,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
 
-TMP_DIR="$SCRIPT_DIR/.tmp"
-PID_FILE="$TMP_DIR/server.pid"
-LOG_FILE="$TMP_DIR/server.log"
 BINARY="$SCRIPT_DIR/dist/web-fetch-binary-mcp"
-
-# Ensure .tmp directory exists
-mkdir -p "$TMP_DIR" || true
 
 usage() {
     echo "Usage: $0 {start|stop|status|restart} [OPTIONS]"
@@ -26,8 +20,20 @@ usage() {
     echo "  --allowed-folders  Comma-separated list of allowed directories (required)"
     echo "  --sse-host         Host for SSE transport (default: 127.0.0.1)"
     echo "  --sse-port         Port for SSE transport (default: 8000)"
+    echo "  --logs-dir         Directory for logs and pid file (default: ./.tmp)"
     echo "  --debug            Use 'uv run' instead of binary (for development)"
     exit 1
+}
+
+ensure_logs_dir() {
+    if ! mkdir -p "$LOGS_DIR" 2>/dev/null; then
+        echo "Error: Cannot create logs directory: $LOGS_DIR"
+        exit 1
+    fi
+    if [ ! -w "$LOGS_DIR" ]; then
+        echo "Error: Logs directory not writable: $LOGS_DIR"
+        exit 1
+    fi
 }
 
 is_running() {
@@ -41,15 +47,11 @@ is_running() {
 }
 
 do_start() {
-    if is_running; then
-        echo "Server already running (PID: $(cat "$PID_FILE"))"
-        exit 1
-    fi
-
-    # Parse arguments
+    # Parse arguments first to get LOGS_DIR
     ALLOWED_FOLDERS=""
     SSE_HOST="127.0.0.1"
     SSE_PORT="8000"
+    LOGS_DIR="$SCRIPT_DIR/.tmp"
     DEBUG_MODE=0
 
     while [ $# -gt 0 ]; do
@@ -66,6 +68,10 @@ do_start() {
                 SSE_PORT="$2"
                 shift 2
                 ;;
+            --logs-dir)
+                LOGS_DIR="$2"
+                shift 2
+                ;;
             --debug)
                 DEBUG_MODE=1
                 shift
@@ -76,19 +82,29 @@ do_start() {
         esac
     done
 
+    # Set file paths after parsing
+    PID_FILE="$LOGS_DIR/server.pid"
+    LOG_FILE="$LOGS_DIR/server.log"
+
+    ensure_logs_dir
+
+    if is_running; then
+        echo "Server already running (PID: $(cat "$PID_FILE"))"
+        exit 1
+    fi
+
     if [ -z "$ALLOWED_FOLDERS" ]; then
         echo "Error: --allowed-folders is required"
         exit 1
     fi
 
     if [ "$DEBUG_MODE" -eq 1 ]; then
-        # Check uv is on path
         if ! command -v uv >/dev/null 2>&1; then
             echo "Error: 'uv' not found on PATH (required for --debug mode)"
             exit 1
         fi
         echo "Starting server in DEBUG mode (uv run)..."
-        uv run web-fetch-binary-mcp --allowed-folders "$ALLOWED_FOLDERS" --sse --sse-host "$SSE_HOST" --sse-port "$SSE_PORT" > "$LOG_FILE" 2>&1 &
+        uv run web-fetch-binary-mcp --allowed-folders "$ALLOWED_FOLDERS" --sse --sse-host "$SSE_HOST" --sse-port "$SSE_PORT" 2>> "$LOG_FILE" &
     else
         if [ ! -x "$BINARY" ]; then
             echo "Error: Binary not found at $BINARY"
@@ -96,7 +112,7 @@ do_start() {
             exit 1
         fi
         echo "Starting server..."
-        "$BINARY" --allowed-folders "$ALLOWED_FOLDERS" --sse --sse-host "$SSE_HOST" --sse-port "$SSE_PORT" > "$LOG_FILE" 2>&1 &
+        "$BINARY" --allowed-folders "$ALLOWED_FOLDERS" --sse --sse-host "$SSE_HOST" --sse-port "$SSE_PORT" 2>> "$LOG_FILE" &
     fi
 
     echo $! > "$PID_FILE"
@@ -114,6 +130,22 @@ do_start() {
 }
 
 do_stop() {
+    # Parse --logs-dir
+    LOGS_DIR="$SCRIPT_DIR/.tmp"
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --logs-dir)
+                LOGS_DIR="$2"
+                shift 2
+                ;;
+            *)
+                shift
+                ;;
+        esac
+    done
+    PID_FILE="$LOGS_DIR/server.pid"
+    LOG_FILE="$LOGS_DIR/server.log"
+
     if ! is_running; then
         echo "Server not running"
         rm -f "$PID_FILE"
@@ -141,10 +173,28 @@ do_stop() {
 }
 
 do_status() {
+    # Parse --logs-dir
+    LOGS_DIR="$SCRIPT_DIR/.tmp"
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --logs-dir)
+                LOGS_DIR="$2"
+                shift 2
+                ;;
+            *)
+                shift
+                ;;
+        esac
+    done
+    PID_FILE="$LOGS_DIR/server.pid"
+    LOG_FILE="$LOGS_DIR/server.log"
+
     if is_running; then
         echo "Server is running (PID: $(cat "$PID_FILE"))"
         echo "Logs: $LOG_FILE"
-        tail -5 "$LOG_FILE" 2>/dev/null || true
+        echo ""
+        # Show first INFO line (startup parameters)
+        grep -m1 "INFO.*startup:" "$LOG_FILE" 2>/dev/null || echo "(no startup info found)"
     else
         echo "Server is not running"
         rm -f "$PID_FILE" 2>/dev/null || true
@@ -164,13 +214,13 @@ case "$COMMAND" in
         do_start "$@"
         ;;
     stop)
-        do_stop
+        do_stop "$@"
         ;;
     status)
-        do_status
+        do_status "$@"
         ;;
     restart)
-        do_stop
+        do_stop "$@"
         do_start "$@"
         ;;
     *)
