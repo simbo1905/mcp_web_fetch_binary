@@ -1,6 +1,12 @@
 # web-fetch-binary-mcp
 
-An MCP server for binary file downloads with filesystem sandboxing, matching Claude's Filesystem connector API.
+An MCP server for binary file downloads with filesystem sandboxing, matching Claude's Filesystem connector API. This came about when Sonnet said to me: 
+
+> I'm stuck - the Filesystem tools can't download from URLs, web_fetch gives me binary data but I can't write binary files with create_file, and bash is sandboxed - Claude Sonnet 4.5
+
+So this tool has a `list_directories` that I suggested should be similar to the FileSystem Connector, and a `web_fetch_binary` that should be similar to the standard test method it got stuck on. 
+
+Having said that, this code was engineered with Opus 4.5, manually tested in Claude Desktop, then reviewed and documented by gpt-5.2-codex and gemini-3-pro. YMMV. 
 
 ## Installation
 
@@ -103,16 +109,18 @@ Build a standalone binary with PyInstaller:
 ./pack.sh
 ```
 
+This creates a binary with the platform and architecture in the name, for example: `dist/web-fetch-binary-mcp-darwin-arm64` or `dist/web-fetch-binary-mcp-linux-x64`.
+
 ### Windows (PowerShell)
 ```powershell
 .\pack.ps1
 ```
 
-This creates `dist/web-fetch-binary-mcp` (or `.exe` on Windows).
+This creates `dist/web-fetch-binary-mcp-windows-x64.exe` (or `arm64` depending on your system).
 
 ## Running with Wrapper Scripts
 
-The `run.sh` (macOS/Linux) and `run.ps1` (Windows) scripts provide process management for the packed binary.
+The `run.sh` (macOS/Linux) and `run.ps1` (Windows) scripts automatically detect your system architecture to find and run the correct binary.
 
 ### macOS/Linux
 
@@ -162,14 +170,14 @@ Example wrapper (macOS/Linux):
 
 ```bash
 #!/bin/sh
-exec /path/to/web-fetch-binary-mcp/dist/web-fetch-binary-mcp "$@" 2>> /path/to/logs/web-fetch-binary-mcp.log
+exec /path/to/web-fetch-binary-mcp/dist/web-fetch-binary-mcp-<os>-<arch> "$@" 2>> /path/to/logs/web-fetch-binary-mcp.log
 ```
 
 Example wrapper (PowerShell):
 
 ```powershell
 @"
-& "C:\path\to\web-fetch-binary-mcp\dist\web-fetch-binary-mcp.exe" @args 2>> "C:\logs\web-fetch-binary-mcp.log"
+& "C:\path\to\web-fetch-binary-mcp\dist\web-fetch-binary-mcp-windows-<arch>.exe" @args 2>> "C:\logs\web-fetch-binary-mcp.log"
 "@
 ```
 
@@ -181,7 +189,7 @@ For long-running development with SSE, the provided `./run.sh` script already re
 {
   "mcpServers": {
     "web-fetch-binary": {
-      "command": "/path/to/web-fetch-binary-mcp/dist/web-fetch-binary-mcp",
+      "command": "/path/to/web-fetch-binary-mcp/dist/web-fetch-binary-mcp-<os>-<arch>",
       "args": [
         "--allowed-folders",
         "~/Downloads"
@@ -240,7 +248,20 @@ Add to Claude Code using the CLI:
 claude mcp add --transport sse web-fetch-binary http://127.0.0.1:8000/sse
 
 # stdio transport (packed binary)
-claude mcp add web-fetch-binary -- /path/to/dist/web-fetch-binary-mcp --allowed-folders ~/Downloads
+claude mcp add web-fetch-binary -- /path/to/dist/web-fetch-binary-mcp-<os>-<arch> --allowed-folders ~/Downloads
+```
+
+## Troubleshooting
+
+### macOS: "App is damaged and can't be opened"
+
+If you download the binary or move it to another computer, macOS Gatekeeper may block it because it is not code-signed, falsely claiming it is "damaged".
+
+To fix this, remove the quarantine attribute:
+
+```bash
+xattr -d com.apple.quarantine dist/web-fetch-binary-mcp-darwin-arm64
+# (Replace the filename with your specific architecture binary)
 ```
 
 ## License

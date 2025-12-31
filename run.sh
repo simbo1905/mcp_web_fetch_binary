@@ -5,7 +5,16 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
 
-BINARY="$SCRIPT_DIR/dist/web-fetch-binary-mcp"
+# Detect OS and Arch to find binary
+OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
+ARCH="$(uname -m)"
+case "$ARCH" in
+    x86_64|amd64) ARCH="x64" ;;
+    aarch64|arm64) ARCH="arm64" ;;
+esac
+
+BINARY_NAME="web-fetch-binary-mcp-${OS}-${ARCH}"
+BINARY="$SCRIPT_DIR/dist/$BINARY_NAME"
 
 usage() {
     echo "Usage: $0 {start|stop|status|restart} [OPTIONS]"
