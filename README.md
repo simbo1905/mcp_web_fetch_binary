@@ -100,6 +100,131 @@ The server enforces filesystem sandboxing:
 4. Parent directories are created automatically if needed (within allowed paths)
 5. SSE transport defaults to localhost (127.0.0.1) for security
 
+## Usage
+
+### SSE transport
+
+Start the server:
+
+```bash
+./run.sh start --allowed-folders ~/Downloads
+```
+
+Then configure your MCP Host with (Claude Desktop Does Not Support See below)):
+
+```json
+{
+  "mcpServers": {
+    "web-fetch-binary": {
+      "url": "http://127.0.0.1:8000/sse"
+    }
+  }
+}
+```
+
+## General MCP stdio transport (packed binary)
+
+```json
+{
+  "mcpServers": {
+    "web-fetch-binary": {
+      "command": "/path/to/web-fetch-binary-mcp/dist/web-fetch-binary-mcp-<os>-<arch>",
+      "args": [
+        "--allowed-folders",
+        "~/Downloads"
+      ]
+    }
+  }
+}
+```
+
+### General MCP stdio transport (uv dev mode)
+
+```json
+{
+  "mcpServers": {
+    "web-fetch-binary": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/path/to/web-fetch-binary-mcp",
+        "web-fetch-binary-mcp",
+        "--allowed-folders",
+        "~/Downloads"
+      ]
+    }
+  }
+}
+```
+
+
+
+## Claude Desktop Configuration
+
+Claude Desktop as at 1st Jan 2026 does not like to use sse yet I like to run the sse version so I run with a bridge in my `claude_desktop_config.json` I have:
+
+```
+    "web-fetch-binary": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "http://127.0.0.1:8000/sse",
+        "--allow-http"
+      ]
+    },
+```
+
+Then I run the actual see process out of my git repo local checkout: 
+
+```
+➜  mcp_web_fetch_binary git:(main) ./run.sh start --allowed-folders "~/Documents,~/Downloads"
+Starting server...
+Server started (PID: 88154)
+SSE endpoint: http://127.0.0.1:8000/sse
+INFO:     127.0.0.1:50493 - "GET /sse HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50494 - "GET /.well-known/oauth-authorization-server HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:50494 - "POST /sse HTTP/1.1" 405 Method Not Allowed
+INFO:     127.0.0.1:50494 - "GET /sse HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50495 - "POST /messages/?session_id=7d2883226d9548f88c26aa07f02b9028 HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:50495 - "POST /messages/?session_id=7d2883226d9548f88c26aa07f02b9028 HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:50496 - "POST /messages/?session_id=7d2883226d9548f88c26aa07f02b9028 HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:50497 - "POST /messages/?session_id=7d2883226d9548f88c26aa07f02b9028 HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:50498 - "POST /messages/?session_id=7d2883226d9548f88c26aa07f02b9028 HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:50508 - "POST /messages/?session_id=7d2883226d9548f88c26aa07f02b9028 HTTP/1.1" 202 Accepted
+```
+
+## Claude Code
+
+My suggestion is use ./run.sh to run the local packed binary:
+
+```bash
+./run.sh start --allowed-folders "~/Documents,~/Downloads"
+Starting server...
+Server started (PID: 88154)
+SSE endpoint: http://127.0.0.1:8000/sse
+```
+
+Then tell CC to use that:
+
+`claude mcp add --transport http web-fetch-binary http://127.0.0.1:8000/sse`
+
+
+## Troubleshooting
+
+### macOS: "App is damaged and can't be opened"
+
+If you download the binary or move it to another computer, macOS Gatekeeper may block it because it is not code-signed, falsely claiming it is "damaged".
+
+To fix this, remove the quarantine attribute:
+
+```bash
+xattr -d com.apple.quarantine dist/web-fetch-binary-mcp-darwin-arm64
+# (Replace the filename with your specific architecture binary)
+```
+
+
 ## Building
 
 ### macOS/Linux
@@ -158,110 +283,6 @@ The `run.sh` (macOS/Linux) and `run.ps1` (Windows) scripts automatically detect 
 
 # Development mode
 .\run.ps1 start -AllowedFolders "$HOME\Downloads" -Debug
-```
-
-## Claude Desktop Configuration
-
-### Logging and redirection (stdio)
-
-For stdio transport, stdout is reserved for the MCP protocol. All logs should go to stderr, and redirection is handled by your launcher or wrapper script (Claude Desktop does not perform shell redirection in `command`/`args`). Use a wrapper if you want persistent logs.
-
-Example wrapper (macOS/Linux):
-
-```bash
-#!/bin/sh
-exec /path/to/web-fetch-binary-mcp/dist/web-fetch-binary-mcp-<os>-<arch> "$@" 2>> /path/to/logs/web-fetch-binary-mcp.log
-```
-
-Example wrapper (PowerShell):
-
-```powershell
-@"
-& "C:\path\to\web-fetch-binary-mcp\dist\web-fetch-binary-mcp-windows-<arch>.exe" @args 2>> "C:\logs\web-fetch-binary-mcp.log"
-"@
-```
-
-For long-running development with SSE, the provided `./run.sh` script already redirects stderr to a log file and manages a PID.
-
-### stdio transport (packed binary)
-
-```json
-{
-  "mcpServers": {
-    "web-fetch-binary": {
-      "command": "/path/to/web-fetch-binary-mcp/dist/web-fetch-binary-mcp-<os>-<arch>",
-      "args": [
-        "--allowed-folders",
-        "~/Downloads"
-      ]
-    }
-  }
-}
-```
-
-### stdio transport (uv)
-
-```json
-{
-  "mcpServers": {
-    "web-fetch-binary": {
-      "command": "uv",
-      "args": [
-        "run",
-        "--directory",
-        "/path/to/web-fetch-binary-mcp",
-        "web-fetch-binary-mcp",
-        "--allowed-folders",
-        "~/Downloads"
-      ]
-    }
-  }
-}
-```
-
-### SSE transport
-
-Start the server:
-
-```bash
-./run.sh start --allowed-folders ~/Downloads
-```
-
-Then configure Claude Desktop:
-
-```json
-{
-  "mcpServers": {
-    "web-fetch-binary": {
-      "url": "http://127.0.0.1:8000/sse"
-    }
-  }
-}
-```
-
-## Claude Code CLI
-
-Add to Claude Code using the CLI:
-
-```bash
-# SSE transport (server must be running)
-claude mcp add --transport sse web-fetch-binary http://127.0.0.1:8000/sse
-
-# stdio transport (packed binary)
-claude mcp add web-fetch-binary -- /path/to/dist/web-fetch-binary-mcp-<os>-<arch> --allowed-folders ~/Downloads
-```
-
-## Troubleshooting
-
-### macOS: "App is damaged and can't be opened"
-
-If you download the binary or move it to another computer, macOS Gatekeeper may block it because it is not code-signed, falsely claiming it is "damaged".
-
-To fix this, remove the quarantine attribute:
-
-```bash
-xattr -d com.apple.quarantine dist/web-fetch-binary-mcp-darwin-arm64
-# (Replace the filename with your specific architecture binary)
 ```
 
 ## License
